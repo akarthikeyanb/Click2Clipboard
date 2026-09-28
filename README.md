@@ -23,7 +23,7 @@ The built app is ad-hoc signed so you can run it locally. If macOS blocks it, op
 
 1. Launch Click2Clipboard.
 2. Click **Open File** (or press **⌘O**) and choose a UTF-8 text file.
-3. Click any snippet. The full block is copied to the clipboard.
+3. Click any snippet. The copyable lines are copied to the clipboard. A description line, when present, stays on screen and is not copied.
 4. Paste into Terminal, slides, chat, or any other app.
 
 Other controls:
@@ -41,10 +41,12 @@ The last file you opened is remembered and loaded again the next time you start 
 Separate snippets with a line of at least ten `#` characters:
 
 ```text
+# Info - List files in the current directory
 ls -la
 ###########################################################
 pwd
 ###########################################################
+# Info - Print a greeting
 echo "Hello from Click2Clipboard"
 ###########################################################
 This is a longer snippet.
@@ -56,6 +58,9 @@ Rules:
 
 - A separator is a line that contains only `#` (after trimming spaces) and is at least 10 characters long.
 - Everything between separators is one snippet, including blank lines inside the block.
+- A line that starts with `# Info - ` is a description. It is shown above the snippet and is not copied.
+- Descriptions are optional. Snippets without one still copy as before.
+- More than one `# Info - ` line in the same block is shown together, still excluded from the clipboard.
 - Leading and trailing whitespace around each snippet is stripped.
 - Empty snippets are ignored.
 

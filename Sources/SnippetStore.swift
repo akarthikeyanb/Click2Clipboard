@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct Snippet: Identifiable, Hashable {
     let id: Int
     let text: String
+    let info: String?
 
     var title: String {
         let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
@@ -35,7 +36,10 @@ final class SnippetStore: ObservableObject {
     var filteredSnippets: [Snippet] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return snippets }
-        return snippets.filter { $0.text.localizedCaseInsensitiveContains(query) }
+        return snippets.filter {
+            $0.text.localizedCaseInsensitiveContains(query)
+                || ($0.info?.localizedCaseInsensitiveContains(query) ?? false)
+        }
     }
 
     init() {
@@ -72,7 +76,9 @@ final class SnippetStore: ObservableObject {
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             let parts = Self.splitSnippets(text)
-            snippets = parts.enumerated().map { Snippet(id: $0.offset + 1, text: $0.element) }
+            snippets = parts.enumerated().map {
+                Snippet(id: $0.offset + 1, text: $0.element.text, info: $0.element.info)
+            }
             fileURL = url
             UserDefaults.standard.set(url.path, forKey: lastFileKey)
             errorMessage = nil
@@ -112,14 +118,20 @@ final class SnippetStore: ObservableObject {
         }
     }
 
-    static func splitSnippets(_ text: String) -> [String] {
+    struct ParsedSnippet {
+        let text: String
+        let info: String?
+    }
+
+    static let infoMarker = "# Info -"
+
+    static func splitSnippets(_ text: String) -> [ParsedSnippet] {
         var current: [String] = []
-        var result: [String] = []
+        var result: [ParsedSnippet] = []
 
         func flush() {
-            let joined = current.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !joined.isEmpty {
-                result.append(joined)
+            if let parsed = parseBlock(current) {
+                result.append(parsed)
             }
             current.removeAll(keepingCapacity: true)
         }
@@ -133,6 +145,34 @@ final class SnippetStore: ObservableObject {
         }
         flush()
         return result
+    }
+
+    static func parseBlock(_ lines: [String]) -> ParsedSnippet? {
+        var descriptions: [String] = []
+        var body: [String] = []
+
+        for line in lines {
+            if let description = infoDescription(from: line) {
+                if !description.isEmpty {
+                    descriptions.append(description)
+                }
+            } else {
+                body.append(line)
+            }
+        }
+
+        let text = body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let info = descriptions.isEmpty ? nil : descriptions.joined(separator: "\n")
+        return ParsedSnippet(text: text, info: info)
+    }
+
+    static func infoDescription(from line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix(infoMarker) else { return nil }
+        let remainder = trimmed.dropFirst(infoMarker.count)
+        guard remainder.isEmpty || remainder.first?.isWhitespace == true else { return nil }
+        return String(remainder).trimmingCharacters(in: .whitespaces)
     }
 
     static func isSeparator(_ line: String) -> Bool {

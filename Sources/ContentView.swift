@@ -124,6 +124,13 @@ struct SnippetRow: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
+                if let info = snippet.info, !info.isEmpty {
+                    Label(info, systemImage: "info.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+                }
                 Text(snippet.title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)

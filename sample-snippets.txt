@@ -1,9 +1,12 @@
+# Info - List files in the current directory
 ls -la
 ###########################################################
 pwd
 ###########################################################
+# Info - Print a greeting
 echo "Hello from Click2Clipboard"
 ###########################################################
+# Info - A multi-line block. Only the lines below are copied.
 This is a longer snippet.
 It can span multiple lines.
 Clicking it copies the whole block.
