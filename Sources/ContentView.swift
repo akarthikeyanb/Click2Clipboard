@@ -67,12 +67,13 @@ struct ContentView: View {
 
     private var snippetList: some View {
         List(store.filteredSnippets) { snippet in
-            Button {
-                store.copy(snippet)
-            } label: {
-                SnippetRow(snippet: snippet, isCopied: store.copiedID == snippet.id)
-            }
-            .buttonStyle(.plain)
+            SnippetRow(
+                snippet: snippet,
+                isCopied: store.copiedID == snippet.id,
+                isRevealed: store.isPasswordRevealed(snippet),
+                onCopy: { store.copy(snippet) },
+                onToggleReveal: { store.togglePasswordReveal(snippet) }
+            )
             .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
         }
         .listStyle(.inset)
@@ -85,7 +86,7 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
             Text("No snippets yet")
                 .font(.headline)
-            Text("Open a text file whose blocks are separated by a line of # characters. Click a block to copy it.")
+            Text("Open a text file whose blocks are separated by a line of # characters. Click a block to copy it. Mark secrets with # Password.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -114,6 +115,9 @@ struct ContentView: View {
 struct SnippetRow: View {
     let snippet: Snippet
     let isCopied: Bool
+    let isRevealed: Bool
+    let onCopy: () -> Void
+    let onToggleReveal: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -123,37 +127,65 @@ struct SnippetRow: View {
                 .frame(width: 28, alignment: .trailing)
                 .padding(.top, 2)
 
-            VStack(alignment: .leading, spacing: 4) {
-                if let info = snippet.info, !info.isEmpty {
-                    Label(info, systemImage: "info.circle")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+            Button(action: onCopy) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let info = snippet.info, !info.isEmpty {
+                        Label(info, systemImage: "info.circle")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(3)
+                    }
+
+                    if snippet.isPassword {
+                        Label("Password", systemImage: "lock.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                    }
+
+                    Text(snippet.displayTitle(revealed: isRevealed))
+                        .font(snippet.isPassword ? .body.monospaced().weight(.semibold) : .body.weight(.semibold))
+                        .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(3)
+                        .lineLimit(snippet.isPassword && !isRevealed ? 1 : nil)
+
+                    let preview = snippet.displayPreview(revealed: isRevealed)
+                    if !preview.isEmpty {
+                        Text(preview)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
-                Text(snippet.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                if !snippet.preview.isEmpty {
-                    Text(snippet.preview)
-                        .font(.callout.monospaced())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if snippet.isPassword {
+                Button(action: onToggleReveal) {
+                    Image(systemName: isRevealed ? "eye.slash" : "eye")
+                        .font(.body.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .lineLimit(4)
-                        .multilineTextAlignment(.leading)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .help(isRevealed ? "Hide password" : "Show password")
             }
 
-            Spacer(minLength: 8)
-
-            Text(isCopied ? "Copied" : "Copy")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(isCopied ? Color.white : Color.accentColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    Capsule().fill(isCopied ? Color.green : Color.accentColor.opacity(0.12))
-                )
+            Button(action: onCopy) {
+                Text(isCopied ? "Copied" : "Copy")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isCopied ? Color.white : Color.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule().fill(isCopied ? Color.green : Color.accentColor.opacity(0.12))
+                    )
+            }
+            .buttonStyle(.plain)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,6 +197,5 @@ struct SnippetRow: View {
             RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(isCopied ? Color.green.opacity(0.5) : Color.primary.opacity(0.08))
         )
-        .contentShape(Rectangle())
     }
 }

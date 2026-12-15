@@ -7,16 +7,26 @@ struct Snippet: Identifiable, Hashable {
     let id: Int
     let text: String
     let info: String?
+    let isPassword: Bool
 
-    var title: String {
+    func displayTitle(revealed: Bool) -> String {
+        if isPassword && !revealed {
+            return Self.masked(text)
+        }
         let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         return first.isEmpty ? "Snippet \(id)" : first
     }
 
-    var preview: String {
+    func displayPreview(revealed: Bool) -> String {
+        if isPassword && !revealed { return "" }
         let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         guard lines.count > 1 else { return "" }
         return lines.dropFirst().joined(separator: "\n")
+    }
+
+    static func masked(_ text: String) -> String {
+        let count = max(text.count, 8)
+        return String(repeating: "*", count: min(count, 24))
     }
 }
 
@@ -27,6 +37,7 @@ final class SnippetStore: ObservableObject {
     @Published var searchText = ""
     @Published var status = "Open a text file to get started"
     @Published var copiedID: Int?
+    @Published var revealedPasswordIDs: Set<Int> = []
     @Published var alwaysOnTop = true
     @Published var errorMessage: String?
 
@@ -36,9 +47,15 @@ final class SnippetStore: ObservableObject {
     var filteredSnippets: [Snippet] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return snippets }
-        return snippets.filter {
-            $0.text.localizedCaseInsensitiveContains(query)
-                || ($0.info?.localizedCaseInsensitiveContains(query) ?? false)
+        return snippets.filter { snippet in
+            if snippet.info?.localizedCaseInsensitiveContains(query) == true {
+                return true
+            }
+            // Keep password values out of search matches.
+            if snippet.isPassword {
+                return false
+            }
+            return snippet.text.localizedCaseInsensitiveContains(query)
         }
     }
 
@@ -77,8 +94,14 @@ final class SnippetStore: ObservableObject {
             let text = try String(contentsOf: url, encoding: .utf8)
             let parts = Self.splitSnippets(text)
             snippets = parts.enumerated().map {
-                Snippet(id: $0.offset + 1, text: $0.element.text, info: $0.element.info)
+                Snippet(
+                    id: $0.offset + 1,
+                    text: $0.element.text,
+                    info: $0.element.info,
+                    isPassword: $0.element.isPassword
+                )
             }
+            revealedPasswordIDs = []
             fileURL = url
             UserDefaults.standard.set(url.path, forKey: lastFileKey)
             errorMessage = nil
@@ -94,7 +117,9 @@ final class SnippetStore: ObservableObject {
         pasteboard.clearContents()
         pasteboard.setString(snippet.text, forType: .string)
         copiedID = snippet.id
-        status = "Copied snippet \(snippet.id)"
+        status = snippet.isPassword
+            ? "Copied password \(snippet.id)"
+            : "Copied snippet \(snippet.id)"
 
         copiedReset?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -104,6 +129,19 @@ final class SnippetStore: ObservableObject {
         }
         copiedReset = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
+    }
+
+    func isPasswordRevealed(_ snippet: Snippet) -> Bool {
+        revealedPasswordIDs.contains(snippet.id)
+    }
+
+    func togglePasswordReveal(_ snippet: Snippet) {
+        guard snippet.isPassword else { return }
+        if revealedPasswordIDs.contains(snippet.id) {
+            revealedPasswordIDs.remove(snippet.id)
+        } else {
+            revealedPasswordIDs.insert(snippet.id)
+        }
     }
 
     func toggleAlwaysOnTop() {
@@ -121,9 +159,11 @@ final class SnippetStore: ObservableObject {
     struct ParsedSnippet {
         let text: String
         let info: String?
+        let isPassword: Bool
     }
 
     static let infoMarker = "# Info -"
+    static let passwordMarker = "# Password"
 
     static func splitSnippets(_ text: String) -> [ParsedSnippet] {
         var current: [String] = []
@@ -150,9 +190,12 @@ final class SnippetStore: ObservableObject {
     static func parseBlock(_ lines: [String]) -> ParsedSnippet? {
         var descriptions: [String] = []
         var body: [String] = []
+        var isPassword = false
 
         for line in lines {
-            if let description = infoDescription(from: line) {
+            if isPasswordMarker(line) {
+                isPassword = true
+            } else if let description = infoDescription(from: line) {
                 if !description.isEmpty {
                     descriptions.append(description)
                 }
@@ -164,7 +207,7 @@ final class SnippetStore: ObservableObject {
         let text = body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         let info = descriptions.isEmpty ? nil : descriptions.joined(separator: "\n")
-        return ParsedSnippet(text: text, info: info)
+        return ParsedSnippet(text: text, info: info, isPassword: isPassword)
     }
 
     static func infoDescription(from line: String) -> String? {
@@ -173,6 +216,13 @@ final class SnippetStore: ObservableObject {
         let remainder = trimmed.dropFirst(infoMarker.count)
         guard remainder.isEmpty || remainder.first?.isWhitespace == true else { return nil }
         return String(remainder).trimmingCharacters(in: .whitespaces)
+    }
+
+    static func isPasswordMarker(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix(passwordMarker) else { return false }
+        let remainder = trimmed.dropFirst(passwordMarker.count)
+        return remainder.isEmpty || remainder.first?.isWhitespace == true
     }
 
     static func isSeparator(_ line: String) -> Bool {

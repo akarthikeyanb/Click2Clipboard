@@ -11,4 +11,8 @@ This is a longer snippet.
 It can span multiple lines.
 Clicking it copies the whole block.
 ###########################################################
+# Info - Demo login password for staging
+# Password
+S3cret-Demo-Pass!
+###########################################################
 date
